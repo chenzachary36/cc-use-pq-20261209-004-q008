@@ -1,4 +1,5 @@
 import { absent, batchOf, conflict, identify, programOf, revision, text, windowOf } from './contracts.js';
+import { activeShields, publicCaptionVersion, shieldSummary } from '../review/shields.js';
 
 function readCaption(input) {
   return {
@@ -31,8 +32,13 @@ export function listing(state, program, { from = 0, limit = 80, after = null } =
   const index = after ? rows.findIndex(item => item.id === after) : -1;
   if (after && index < 0) throw absent('cursor', '片段定位点不存在');
   const rest = rows.slice(index + 1);
-  const items = rest.slice(0, limit).map(row => ({ ...row }));
-  return { items, next: rest.length > items.length ? items.at(-1).id : null, count: rows.length };
+  const items = rest.slice(0, limit).map(row => publicCaptionVersion(state, program, row));
+  return {
+    items,
+    next: rest.length > items.length ? items.at(-1).id : null,
+    count: rows.length,
+    shields: activeShields(state, program).map(shieldSummary),
+  };
 }
 
 export function acceptCaptions(state, program, input) {
@@ -69,6 +75,6 @@ export function acceptCaptions(state, program, input) {
 }
 
 export function readVersions(state, program, id) {
-  const rows = captionHistory(state, program, id);
-  return rows.slice().reverse();
+  return captionHistory(state, program, id).slice().reverse()
+    .map(version => publicCaptionVersion(state, program, version));
 }

@@ -112,6 +112,23 @@ async function handleProgram(board, request, response, url, program, id, action)
   }));
 }
 
+async function handleShields(board, request, response, url, program, sid, action) {
+  if (!sid) {
+    if (request.method === 'POST') {
+      const input = await body(request);
+      return json(response, 200, board.createShield(input.actor, program, input));
+    }
+    check(request, response, 'GET');
+    return json(response, 200, board.shields(program));
+  }
+  if (action === 'lift') {
+    check(request, response, 'POST');
+    const input = await body(request);
+    return json(response, 200, board.liftShield(input.actor, program, sid, input));
+  }
+  throw absent('route', '未知入口');
+}
+
 export async function serverOf(board, assets, logger = console) {
   const style = await readFile(new URL('./review.css', import.meta.url));
   return createServer(async (request, response) => {
@@ -148,8 +165,16 @@ export async function serverOf(board, assets, logger = console) {
         check(request, response, 'GET');
         return json(response, 200, board.queue(filter(url)));
       }
+      if (path === '/api/shields') {
+        check(request, response, 'GET');
+        const program = parameter(url, 'program', null);
+        if (program) programOf(program);
+        return json(response, 200, board.allShields(program));
+      }
       const casePath = path.match(/^\/api\/cases\/(R[1-9]\d*)(?:\/([a-z]+))?$/);
       if (casePath) return await handleCase(board, request, response, url, ...casePath.slice(1));
+      const shieldPath = path.match(/^\/api\/programs\/([a-z-]+)\/shields(?:\/(S[1-9]\d*)(?:\/(lift))?)?$/);
+      if (shieldPath) return await handleShields(board, request, response, url, ...shieldPath.slice(1));
       const captionPath = path.match(/^\/api\/programs\/([a-z-]+)\/captions(?:\/([a-z0-9-]+)(?:\/(compare|context))?)?$/);
       if (captionPath) return await handleProgram(board, request, response, url, ...captionPath.slice(1));
       throw absent('route', '未知入口');

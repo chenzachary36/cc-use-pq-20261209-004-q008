@@ -70,6 +70,13 @@ textarea { resize: vertical; width: 100%; margin-bottom: .5rem; }
 .caption p { overflow-wrap: anywhere; }
 .caption-label { font-size: .82rem; }
 .chosen { display: flex; gap: .45rem; flex-wrap: wrap; align-items: center; }
+.caption-redacted { border: 1px dashed #b08a4a; background: #f7eedd; border-radius: .4rem; padding: .5rem .65rem; }
+.caption-redacted .redaction-note { color: #7a5418; font-weight: 600; }
+.caption-row.is-redacted { background: #fbf3e2; }
+.caption-row.is-redacted .caption-label { color: #7a5418; }
+.shield-card .shield-state { font-size: .85rem; font-weight: 700; }
+.shield-active { color: #792f1e; }
+.shield-lifted { color: #4d5a3a; }
 @media(max-width: 700px) {
   .work-grid { grid-template-columns: minmax(0, 1fr); }
   th, td { font-size: .88rem; }

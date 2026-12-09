@@ -92,6 +92,11 @@ function check(full, split) {
   assert.ok(!loaded(split.caseView, 'history-view') && !loaded(split.caseView, 'compare-view'));
   assert.ok(loaded(split.inspected, 'compare-view'));
   assert.ok(loaded(split.historical, 'history-view'));
+  const timelineDecoded = split.caseView.scripts.reduce((sum, entry) => sum + entry.decoded, 0);
+  assert.ok(timelineDecoded <= 20 * 1024,
+    '按需冷页打开普通时间线，首批片段时脚本解码累计 ' + timelineDecoded + ' 字节，高于 20 KiB');
+  assert.ok(split.caseView.transfer <= 20 * 1024,
+    '按需冷页打开普通时间线，首批片段时脚本传输累计 ' + split.caseView.transfer + ' 字节，高于 20 KiB');
   for (const mode of [full, split]) {
     assert.equal(mode.initial.viewport, mode.initial.document);
     assert.ok(mode.initial.cumulativeShift <= 0.08);

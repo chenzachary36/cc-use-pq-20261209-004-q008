@@ -1,4 +1,5 @@
 import { absent, programOf } from '../intake/contracts.js';
+import { publicCaptionVersion } from './shields.js';
 
 function samePosition(left, right) {
   return left.start === right.start && left.end === right.end;
@@ -20,8 +21,8 @@ export function compareVersions(state, program, id, left, right) {
     }))
     .filter(item => item.currentPin !== null || item.records.length > 0);
   return {
-    original,
-    edited,
+    original: publicCaptionVersion(state, program, original),
+    edited: publicCaptionVersion(state, program, edited),
     positionChanged: !samePosition(original, edited),
     textChanged: original.text !== edited.text,
     impacts,
@@ -37,20 +38,21 @@ function neighbor(sorted, position, distance) {
 export function contextFor(state, program, id, rev) {
   programOf(program);
   const items = state.captions[program];
-  const anchor = items.find(item => item.id === id)?.versions.find(entry => entry.rev === rev);
+  const anchorEntry = items.find(item => item.id === id);
+  const anchor = anchorEntry?.versions.find(entry => entry.rev === rev);
   if (!anchor) throw absent('caption-version', '找不到用于定位的转录版本');
   const neighbors = items.filter(item => item.id !== id).map(item => item.versions.at(-1))
     .concat(anchor).sort((left, right) =>
       left.start - right.start || left.end - right.end || left.id.localeCompare(right.id));
   const position = neighbors.findIndex(item => item.id === id);
-  const preceding = neighbor(neighbors, position, -1);
-  const following = neighbor(neighbors, position, 1);
+  const precedingRaw = neighbor(neighbors, position, -1);
+  const followingRaw = neighbor(neighbors, position, 1);
   return {
-    anchor,
-    preceding,
-    following,
-    overlapsEarlier: Boolean(preceding && preceding.end > anchor.start),
-    overlapsLater: Boolean(following && anchor.end > following.start),
+    anchor: publicCaptionVersion(state, program, anchor),
+    preceding: precedingRaw ? publicCaptionVersion(state, program, precedingRaw) : null,
+    following: followingRaw ? publicCaptionVersion(state, program, followingRaw) : null,
+    overlapsEarlier: Boolean(precedingRaw && precedingRaw.end > anchor.start),
+    overlapsLater: Boolean(followingRaw && anchor.end > followingRaw.start),
     contextSource: 'current',
   };
 }

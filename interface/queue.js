@@ -69,6 +69,7 @@ async function show(view, id) {
       const modules = {
         archive: () => import('./history-view.js'),
         intake: () => import('./intake-view.js'),
+        shield: () => import('./shield-view.js'),
       };
       const module = await (modules[view]?.() ?? import('./case-view.js'));
       if (!active()) return;
@@ -99,7 +100,7 @@ function navigate(view, id) {
 }
 
 function syncLocation() {
-  const match = location.hash.match(/^#(case|archive)\/(R[1-9]\d*)$/);
+  const match = location.hash.match(/^#(case|archive|shield)\/(R[1-9]\d*)$/);
   if (match) return show(match[1], match[2]);
   return show(['#new', '#intake'].includes(location.hash) ? location.hash.slice(1) : 'queue');
 }

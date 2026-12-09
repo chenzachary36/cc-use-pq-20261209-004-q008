@@ -1,6 +1,7 @@
 import { compareVersions, contextFor } from './receipt.js';
 import { acceptCaptions, currentCaption, listing, readVersions } from '../intake/captions.js';
 import { absent, batchOf, conflict, identify, invalid, outcomeOf, programOf, reviewerOf, revision, text, topicOf } from '../intake/contracts.js';
+import { SHIELD_ID, nextShieldId, readLiftNote, readShieldTarget, shieldsFor } from './shields.js';
 
 const copy = value => structuredClone(value);
 
@@ -106,6 +107,74 @@ export class Board {
 
   context(program, id, rev) {
     return this.archive.query(state => contextFor(state, program, id, rev));
+  }
+
+  allShields(program) {
+    return this.archive.query(state => ({
+      items: state.shields
+        .filter(item => !program || item.program === program)
+        .map(item => copy(item))
+        .sort((left, right) => left.at.localeCompare(right.at) || left.id.localeCompare(right.id)),
+    }));
+  }
+
+  shields(program) {
+    programOf(program);
+    return this.archive.query(state => ({ items: shieldsFor(state, program).map(item => copy(item)) }));
+  }
+
+  createShield(actor, program, body) {
+    reviewerOf(actor);
+    programOf(program);
+    const target = readShieldTarget(body ?? {});
+    return this.archive.write(actor, body?.request, 'shield-create', { program, ...target }, state => {
+      const at = this.clock().toISOString();
+      let anchor = null;
+      let start;
+      let end;
+      if (target.anchor) {
+        const entry = state.captions[program].find(item => item.id === target.anchor.id);
+        const version = entry?.versions.find(item => item.rev === target.anchor.rev);
+        if (!version) throw absent('caption-version', '要隐去的转录版本未收到');
+        anchor = copy(version);
+        start = version.start;
+        end = version.end;
+      }
+      if (target.range) {
+        start = target.range.start;
+        end = target.range.end;
+      }
+      const { id, seq } = nextShieldId(state);
+      const shield = {
+        id, program, status: 'active', start, end,
+        caption: target.anchor ? { id: target.anchor.id, rev: target.anchor.rev } : null,
+        anchor,
+        note: target.note, actor, at,
+        events: [{ type: 'create', by: actor, at, note: target.note }],
+        lift: null,
+      };
+      state.shields.push(shield);
+      state.nextShield = seq + 1;
+      return { shield: copy(shield) };
+    });
+  }
+
+  liftShield(actor, program, id, body) {
+    reviewerOf(actor);
+    programOf(program);
+    const note = readLiftNote(body ?? {});
+    if (typeof id !== 'string' || !SHIELD_ID.test(id)) throw invalid('shield-id', '屏蔽范围编号无效');
+    const shieldId = id;
+    return this.archive.write(actor, body?.request, 'shield-lift', { program, shieldId, note }, state => {
+      const shield = state.shields.find(item => item.id === shieldId && item.program === program);
+      if (!shield) throw absent('shield', '没有找到该屏蔽范围');
+      if (shield.status !== 'active') throw conflict('shield-lifted', '该屏蔽范围已经解除');
+      const at = this.clock().toISOString();
+      shield.status = 'lifted';
+      shield.lift = { by: actor, at, note };
+      shield.events.push({ type: 'lift', by: actor, at, note });
+      return { shield: copy(shield) };
+    });
   }
 
   ingest(program, body) {

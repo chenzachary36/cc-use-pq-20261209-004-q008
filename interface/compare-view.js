@@ -1,4 +1,4 @@
-import { actions, button, el, marked, note, select, version } from './controls.js';
+import { actions, button, el, captionCard, note, select, version } from './controls.js';
 
 function changeLabels(comparison) {
   const statuses = [];
@@ -31,7 +31,7 @@ export async function attachComparison(context, program, id, records, target) {
       if (!context.active() || !target.isConnected) return;
       output.replaceChildren(
         note(changeLabels(result)),
-        el('div', { class: 'work-grid' }, marked(result.original), marked(result.edited)),
+        el('div', { class: 'work-grid' }, captionCard(result.original), captionCard(result.edited)),
         el('h3', {}, '曾使用此片段的案卷'), affected(result),
       );
     } catch (error) {
@@ -47,11 +47,17 @@ export async function showContext(context, program, marker, target) {
   const endpoint = '/api/programs/' + program + '/captions/' + marker.id + '/context?rev=' + marker.rev;
   const result = await context.request(endpoint);
   if (!context.active() || !target.isConnected) return;
-  target.replaceChildren(
+  const children = [
     note('锚点使用所选版本，相邻片段来自当前时间线'),
-    result.preceding ? marked(result.preceding) : note('没有上文'),
-    marked(result.anchor),
-    result.following ? marked(result.following) : note('没有下文'),
+  ];
+  if (result.anchor.redacted) {
+    children.push(note('锚点片段处于有效屏蔽范围，正文暂不可看；下面的前后片段仍可阅读。', 'alert'));
+  }
+  children.push(
+    result.preceding ? captionCard(result.preceding) : note('没有上文'),
+    captionCard(result.anchor),
+    result.following ? captionCard(result.following) : note('没有下文'),
     ...(result.overlapsEarlier || result.overlapsLater ? [note('锚点和相邻片段在时间上有重叠')] : []),
   );
+  target.replaceChildren(...children);
 }

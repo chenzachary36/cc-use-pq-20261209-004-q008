@@ -1,4 +1,5 @@
 import { outcomes, programs, staff, topics } from '../intake/contracts.js';
+import { SHIELD_ID } from './shields.js';
 
 const insist = (condition, label) => {
   if (!condition) throw Error('归档校验失败：' + label);
@@ -78,11 +79,54 @@ function verifyCase(record, index, nextCase) {
   insist(record.phase === phase && decisionIndex === record.decisions.length, '办理状态与历史不符');
 }
 
+function verifyShields(state, index) {
+  insist(Array.isArray(state.shields), '缺少屏蔽范围记录');
+  insist(Number.isInteger(state.nextShield) && state.nextShield > 0, '屏蔽编号计数非法');
+  const seen = new Set();
+  for (const shield of state.shields) {
+    insist(SHIELD_ID.test(shield.id) && Number(shield.id.slice(1)) < state.nextShield, '屏蔽范围身份不完整');
+    insist(!seen.has(shield.id), '屏蔽范围编号重复');
+    seen.add(shield.id);
+    insist(idOf(programs, shield.program), '屏蔽范围节目非法');
+    insist(Number.isInteger(shield.start) && Number.isInteger(shield.end) &&
+      shield.start >= 0 && shield.start < shield.end && shield.end <= 86400000, '屏蔽范围边界非法');
+    insist(idOf(staff, shield.actor) && time(shield.at), '屏蔽操作人或时间非法');
+    insist(['active', 'lifted'].includes(shield.status), '屏蔽状态非法');
+    insist(typeof shield.note === 'string', '屏蔽说明非法');
+    insist(Array.isArray(shield.events) && shield.events.length >= 1, '屏蔽办理事件缺失');
+    for (const event of shield.events) {
+      insist(idOf(staff, event.by) && time(event.at) &&
+        (event.type === 'create' || event.type === 'lift'), '屏蔽事件非法');
+    }
+    insist(shield.events[0].type === 'create' && shield.actor === shield.events[0].by &&
+      shield.at === shield.events[0].at, '屏蔽登记事件不一致');
+    if (shield.anchor) {
+      const versions = index.get(shield.program + '/' + shield.anchor.id) ?? [];
+      insist(versions.some(item => same(item, shield.anchor)), '屏蔽锚点证据被改写');
+      insist(shield.anchor.id === shield.caption?.id && shield.anchor.rev === shield.caption?.rev,
+        '屏蔽锚点标识不一致');
+    } else {
+      insist(shield.caption === null || shield.caption === undefined, '纯范围屏蔽不应带片段锚点');
+    }
+    if (shield.status === 'lifted') {
+      insist(shield.lift && idOf(staff, shield.lift.by) && time(shield.lift.at), '解除记录非法');
+      const last = shield.events.at(-1);
+      insist(last.type === 'lift' && last.by === shield.lift.by && last.at === shield.lift.at,
+        '解除事件与记录不符');
+    } else {
+      insist(shield.lift === null || shield.lift === undefined, '进行中的屏蔽不应有解除记录');
+      insist(shield.events.length === 1, '进行中的屏蔽不应有后续事件');
+    }
+  }
+}
+
 export function auditArchive(state) {
   insist(state?.schema === 1 && Number.isInteger(state.seq) && state.seq >= 0 &&
     Number.isInteger(state.nextCase) && state.nextCase > 0 && Array.isArray(state.cases) &&
+    Array.isArray(state.shields) &&
     state.operations && Object.getPrototypeOf(state.operations) === Object.prototype, '格式未知');
   const index = verifyCaptions(state);
+  verifyShields(state, index);
   const seen = new Set();
   for (const record of state.cases) {
     insist(!seen.has(record.id), '案卷编号重复');

@@ -54,3 +54,15 @@ export function marked(item) {
     el('p', {}, item.text),
   );
 }
+
+export function redactedCard(item) {
+  return el('article', { class: 'caption caption-redacted', 'data-redacted': item.id },
+    el('div', { class: 'caption-label' }, item.id + ' · ' + version(item.rev) + ' · ' + timecode(item.start) + '–' + timecode(item.end)),
+    el('p', { class: 'redaction-note', role: 'status' },
+      '该片段暂不可看（屏蔽范围 ' + (item.withheld?.id ?? 'active') + '），其前后片段仍可阅读。'),
+  );
+}
+
+export function captionCard(item) {
+  return item.redacted ? redactedCard(item) : marked(item);
+}
